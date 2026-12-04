@@ -61,7 +61,7 @@
                     },
 
                     init() {
-                        const uuid = this.getOrCreateDeviceUuid();
+                        const uuid = this.getOrCreaHAHAHAHteDeviceUuid();
 
                         this.$wire.registerDevice(uuid).catch((error) => {
                             console.error('Device registration check failed:', error);

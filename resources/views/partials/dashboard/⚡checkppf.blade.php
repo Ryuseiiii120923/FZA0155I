@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Dashboard\PPFService;
+use App\Services\Fifo\FifoService;
 use App\Services\Helper\DashboardDraftService;
 use App\Traits\HasNotifications;
 use App\Traits\WithLoading;
@@ -29,6 +30,8 @@ new class extends Component
     public string $pressno = '';
     #[Locked]
     public string $currentPage = 'dashboard';
+    #[Locked]
+    public bool $pendingReadonly = false;
 
     #[On('confirm-ppf')]
     public function checkPPF(int $ppf = 0, int $encoder = 0, bool $readonly = false, string $action = '', bool $isDefectEncoding = false)
@@ -37,7 +40,7 @@ new class extends Component
             if ($action != '') {
                 $this->action = $action;
             }
-            if ($this->action === '' && $this->currentPage != 'defect' ) {
+            if ($this->action === '' && $this->currentPage != 'defect') {
                 $this->notifyFail('Error', 'Please select action first.');
                 return;
             }
@@ -58,11 +61,57 @@ new class extends Component
         $this->expected = (int)$parts[1];
         $this->isShowAccept = ((int)$parts[0] === (int) $parts[1]) ? true : false;
         $this->syncDraft();
+
+        // FIFO check — hihinto dito kung kailangan ng authorization
+        $this->pendingReadonly = $readonly;
+        if (!$this->passesFifo()) {
+            $this->stopLoading();
+            return;
+        }
+
         $this->dispatch('ppf-checked', ppf: $this->ppf, encoder: $encoder);
         if ($encoder !== 0) {
             $this->dispatch('edit-ppf', ppf: $this->ppf, encoder: $encoder, readonly: $readonly);
         }
         $this->stopLoading();
+    }
+
+    protected function passesFifo(): bool
+    {
+        try {
+            $result = app(FifoService::class)->check($this->ppf, $this->partno, $this->lotno);
+        } catch (\Throwable $e) {
+            $this->notifyFail('Error', $e->getMessage()); // VB: MsgBox(ex.Message)
+            return false;
+        }
+
+        if ($result->needsOverride) {
+            $this->dispatch(
+                'open-fifo-auth',
+                ppf: (string) $this->ppf,
+                authMessage: "LotNo {$result->oldestLot} should be encoded first!"
+            );
+            return false;
+        }
+
+        return $result->passed;
+    }
+
+    #[On('fifo-authorized')]
+    public function fifoAuthorized(int $ppf): void
+    {
+        $this->checkPPF(
+            ppf: $ppf,
+            readonly: $this->pendingReadonly,
+            action: $this->action
+        );
+    }
+
+
+    #[On('fifo-cancelled')]
+    public function fifoCancelled(): void
+    {
+        $this->resetForm();
     }
 
     #[On('action-changed')]
@@ -129,7 +178,10 @@ new class extends Component
 };
 ?>
 
+
+
 <div class="bg-white shadow-lg px-3 py-4 @if($readonly) opacity-50 cursor-not-allowed @endif" x-data="{ loading: false }">
+    <livewire:partials::modal.fifo-auth-modal />
     <div class="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4">
 
         <!-- PPF Input (smaller width) -->
