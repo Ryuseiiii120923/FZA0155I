@@ -49,7 +49,7 @@ new class extends Component
         $this->startLoading();
         $encoder = Auth::user()->社員CD;
         $this->ppf = ($ppf != 0) ? $ppf : $this->ppf;
-        $result = app(PPFService::class)->fetchMainData($this->ppf, $action);
+        $result = app(PPFService::class)->fetchMainData($this->ppf, $this->action);
         if (isset($result['error'])) {
             $this->notifyFail('Error', $result['error']);
             $this->stopLoading();

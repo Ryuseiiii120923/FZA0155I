@@ -31,10 +31,14 @@ class SavePpfAction
                 $this->masterRepo->deleteFormCascade($form['formId']);
             }
             foreach ($pendingDeletes['defects'] as $d) {
-                $this->defectRepo->deleteDefect($d['formId'], $d['type']);
+                $this->defectRepo->deleteDefect($d['formId'], $this->caps($d['type']));
             }
             foreach ($pendingDeletes['smallDefects'] as $s) {
-                $this->defectRepo->deleteSmallDefect($s['formId'], $s['largeDefect'], $s['type']);
+                $this->defectRepo->deleteSmallDefect(
+                    $s['formId'],
+                    $this->caps($s['largeDefect']),
+                    $this->caps($s['type'])
+                );
             }
             foreach ($pendingDeletes['reworks'] as $r) {
                 $this->reworkRepo->deleteRework($r['formId'], $r['hfno'], $r['type']);
@@ -139,23 +143,27 @@ class SavePpfAction
             ];
 
             foreach ($form['defects'] ?? [] as $defect) {
-                $key = "{$hfId}|{$process}|{$defect['type']}";
+                $type = $this->caps($defect['type']);
+                $key  = "{$hfId}|{$process}|{$type}";
 
                 $defectInsp[$key] ??= $base + [
                     'inspName' => $inspName,
-                    'defect'   => $defect['type'],
+                    'defect'   => $type,
                     'qty'      => 0,
                 ];
                 $defectInsp[$key]['qty'] += (int) $defect['qty'];
             }
 
             foreach ($form['smallDefects'] ?? [] as $largeDefect => $smalls) {
+                $large = $this->caps($largeDefect);
+
                 foreach ($smalls as $small) {
-                    $key = "{$hfId}|{$process}|{$largeDefect}|{$small['type']}";
+                    $smallType = $this->caps($small['type']);
+                    $key       = "{$hfId}|{$process}|{$large}|{$smallType}";
 
                     $smallDefectInsp[$key] ??= $base + [
-                        'small_defect' => $small['type'],
-                        'large_defect' => $largeDefect,
+                        'small_defect' => $smallType,
+                        'large_defect' => $large,
                         'qty'          => 0,
                     ];
                     $smallDefectInsp[$key]['qty'] += (int) $small['qty'];
@@ -228,42 +236,49 @@ class SavePpfAction
             ];
 
             foreach ($form['defects'] as $defect) {
+                $type = $this->caps($defect['type']);
+
                 $hfDefect[] = [
                     'ppfno'      => $ppf,
                     'hfid'       => $form['hf_id'],
-                    'defect'     => $defect['type'],
+                    'defect'     => $type,
                     'qty'        => $defect['qty'],
                     'updated_by' => $encoder,
                     'formId'     => $form['formId'],
                 ];
 
-                $mergeDefect[$defect['type']] ??= [
-                    'type'      => $defect['type'],
-                    'qty'       => 0,
+                $mergeDefect[$type] ??= [
+                    'type' => $type,
+                    'qty'  => 0,
                 ];
 
-                $mergeDefect[$defect['type']]['qty'] += $defect['qty'];
+                $mergeDefect[$type]['qty'] += $defect['qty'];
             }
 
             foreach ($form['smallDefects'] as $largeDefect => $smallDefect) {
+                $large = $this->caps($largeDefect);
+
                 foreach ($smallDefect as $small) {
+                    $smallType = $this->caps($small['type']);
+
                     $hfSmall[] = [
                         'ppfno'       => $ppf,
                         'hfid'        => $form['hf_id'],
-                        'largeDefect' => $largeDefect,
-                        'smallDefect' => $small['type'],
+                        'largeDefect' => $large,
+                        'smallDefect' => $smallType,
                         'qty'         => $small['qty'],
                         'updated_by'  => $encoder,
                         'formId'      => $form['formId'],
                     ];
-                }
-                $mergeSmallDefect[$small['type']] ??= [
-                    'type' => $small['type'],
-                    'large' => $largeDefect,
-                    'qty' => 0
-                ];
 
-                $mergeSmallDefect[$small['type']]['qty'] += $small['qty'];
+                    $mergeSmallDefect[$smallType] ??= [
+                        'type'  => $smallType,
+                        'large' => $large,
+                        'qty'   => 0,
+                    ];
+
+                    $mergeSmallDefect[$smallType]['qty'] += $small['qty'];
+                }
             }
 
             foreach ($form['rework'] as $rework) {
@@ -299,5 +314,9 @@ class SavePpfAction
         ];
     }
 
-    public function update2() {}
+
+    private function caps(?string $value): ?string
+    {
+        return $value === null ? null : mb_strtoupper(trim($value));
+    }
 }
