@@ -14,11 +14,12 @@ new class extends Component
     public string $details = '';
     public string $hfGroup = '';
     public string $updateDate = '';
-    public mixed $encoder;
+    public int $encoder = 0;
     public int $ppf = 0;
     public bool $readonly = false;
     public array $autoMachines = [];
     public string $name = '';
+
 
     #[On('ppf-checked')]
     public function fetchData(int $ppf, int $encoder)
